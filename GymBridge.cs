@@ -60,7 +60,8 @@ public partial class GymBridge : Node
     byte[] _sendBuf = Array.Empty<byte>();
     readonly byte[] _header = new byte[5];
 
-    int _framesLeft = 0; // > 0 while an agent step is being simulated
+    int _framesLeft = 0; // physics frames until the next decision
+    bool afterFirstReset = false;
     bool _closed = false;
 
     public override void _Ready()
@@ -86,13 +87,19 @@ public partial class GymBridge : Node
         if (_closed) return;
         try
         {
-            if (_framesLeft > 0)
+            _framesLeft--;
+            if (_framesLeft <= 0)
             {
-                _framesLeft--;
-                if (_framesLeft > 0) return;
-                SendStepResult();
+                _framesLeft = _actionRepeat;
+                if (afterFirstReset)
+                    SendStepResult();
+                HandleCommands();
             }
-            HandleCommands();
+            else
+            {
+                ApplyActions();
+            }
+
         }
         catch (Exception e)
         {
@@ -240,23 +247,12 @@ public partial class GymBridge : Node
                             CopyObservation(_agents[i], obs.Slice(i * _obsSize, _obsSize));
                         }
                         Send(ResetResult, obs.Length * 4);
+                        afterFirstReset = true;
                         break;
                     }
                 case StepCmd:
                     {
-                        var payload = _recvBuf.AsSpan(0, len);
-                        if (_isDiscrete)
-                        {
-                            var acts = MemoryMarshal.Cast<byte, int>(payload);
-                            for (int i = 0; i < _agents.Count; i++) _agents[i].ApplyDiscreteAction(acts[i]);
-                        }
-                        else
-                        {
-                            var acts = MemoryMarshal.Cast<byte, float>(payload);
-                            for (int i = 0; i < _agents.Count; i++)
-                                _agents[i].ApplyAction(acts.Slice(i * _actSize, _actSize));
-                        }
-                        _framesLeft = _actionRepeat;
+                        ApplyActions();
                         return;
                     }
                 case Close:
@@ -265,6 +261,21 @@ public partial class GymBridge : Node
                 default:
                     throw new InvalidOperationException($"Unknown message type {type}");
             }
+        }
+    }
+
+    void ApplyActions()
+    {
+        if (_isDiscrete)
+        {
+            var acts = MemoryMarshal.Cast<byte, int>(_recvBuf.AsSpan());
+            for (int i = 0; i < _agents.Count; i++) _agents[i].ApplyDiscreteAction(acts[i]);
+        }
+        else
+        {
+            var acts = MemoryMarshal.Cast<byte, float>(_recvBuf.AsSpan());
+            for (int i = 0; i < _agents.Count; i++)
+                _agents[i].ApplyAction(acts.Slice(i * _actSize, _actSize));
         }
     }
 

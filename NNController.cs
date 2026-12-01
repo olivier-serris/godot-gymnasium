@@ -7,8 +7,8 @@ using Godot;
 namespace GodotGymnasium;
 
 /// <summary>
-/// Controls agents with a trained neural network. Every ActionRepeat frames: reads all agents'
-/// observations, runs the network once for all of them, applies each agent's action.
+/// /// Controls agents with a trained neural network. Every ActionRepeat frames: reads all agents'
+/// observations and runs the network once for all of them. Every frame: applies each agent's latest action.
 /// Agents: list them in Agents, or call Add(agent).
 /// </summary>
 public partial class NNController : Node
@@ -22,9 +22,10 @@ public partial class NNController : Node
     [Export] public Godot.Collections.Array<ControllableAgent> Agents { get; set; } = new();
 
     OnnxPolicy? _policy;
-    readonly List<ControllableAgent> _agents = new();   // driven now
+    readonly List<ControllableAgent> _agents = new();
     int _actionRepeat = 1;
     int _framesLeft = 0;
+    readonly Dictionary<ControllableAgent, float[]> _actions = new();
 
     public override void _EnterTree()
     {
@@ -66,25 +67,35 @@ public partial class NNController : Node
         _agents.Add(agent);
     }
 
-    /// Stops driving agent; its last action stays applied. Call it before taking an agent
-    /// out of the tree.
-    public void Remove(ControllableAgent agent) => _agents.Remove(agent);
+    /// Stops driving agent
+    public void Remove(ControllableAgent agent)
+    {
+        _agents.Remove(agent);
+        _actions.Remove(agent);
+    }
 
     public override void _PhysicsProcess(double delta)
     {
         if (_framesLeft > 0) _framesLeft--;
         bool isDecisionFrame = _framesLeft == 0;
-        if (!isDecisionFrame) return;
-        _framesLeft = _actionRepeat;
-
         _agents.RemoveAll(agent => !IsInstanceValid(agent)); // freed
-        if (_agents.Count == 0) return;
-
-        var observations = _agents.Select(agent => agent.GetObservation()).ToArray();
-        var actions = _policy!.Act(observations);
-        for (int i = 0; i < _agents.Count; i++)
-            ApplyOutput(_agents[i], actions[i]);
+        if (isDecisionFrame)
+        {
+            _framesLeft = _actionRepeat;
+            _actions.Clear();
+            if (_agents.Count == 0) return;
+            var observations = _agents.Select(agent => agent.GetObservation()).ToArray();
+            var actions = _policy!.Act(observations);
+            for (int i = 0; i < _agents.Count; i++)
+            {
+                _actions[_agents[i]] = actions[i];
+            }
+        }
+        foreach (var agent in _agents)
+            if (_actions.TryGetValue(agent, out var action))
+                ApplyOutput(agent, action);
     }
+
 
     /// output: Box action or Discrete logits.
     static void ApplyOutput(ControllableAgent agent, float[] output)
