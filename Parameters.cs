@@ -8,8 +8,37 @@ using System.Text.Json;
 namespace GodotGymnasium;
 
 /// <summary>
+/// Reads and sets an agent's [AgentParameter] properties (e.g. {"Speed": 200}).
+/// The bridge saves them for the model and sets the ones passed by train.py; NNController sets them from the model.
+/// </summary>
+public static class AgentParameters
+{
+    /// Current value of each [AgentParameter] property of agent.
+    public static Dictionary<string, object?> Get(IControllableAgent agent)
+    {
+        var values = new Dictionary<string, object?>();
+        foreach (var p in Parameters.Find(agent, typeof(AgentParameterAttribute)).Values)
+        {
+            // The values are written as JSON into the model file and set back by NNController;
+            // only bool, number and string types come back unchanged.
+            bool isJsonRoundTripSafe = p.PropertyType.IsPrimitive || p.PropertyType == typeof(string);
+            if (!isJsonRoundTripSafe || !p.CanWrite)
+                throw new InvalidOperationException(
+                    $"[AgentParameter] {agent.GetType().Name}.{p.Name}: must be a bool, a number or a string, with a public setter");
+            values[p.Name] = p.GetValue(agent);
+        }
+        return values;
+    }
+
+    /// Sets each [AgentParameter] property of agent named in json. requireAll: json must name them all.
+    /// source: where json comes from, shown in the error message.
+    public static void Set(IControllableAgent agent, string json, string source, bool requireAll) =>
+        Parameters.Set(agent, typeof(AgentParameterAttribute), json, source, requireAll);
+}
+
+/// <summary>
 /// Finds the public properties of an object marked with an attribute, and sets them from JSON.
-/// Used by ControllableAgent ([AgentParameter]) and GymEnv ([Export]).
+/// Used by AgentParameters ([AgentParameter]) and GymEnv ([Export]).
 /// </summary>
 internal static class Parameters
 {

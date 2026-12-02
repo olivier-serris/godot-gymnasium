@@ -7,9 +7,10 @@ using Godot;
 namespace GodotGymnasium;
 
 /// <summary>
-/// /// Controls agents with a trained neural network. Every ActionRepeat frames: reads all agents'
-/// observations and runs the network once for all of them. Every frame: applies each agent's latest action.
-/// Agents: list them in Agents, or call Add(agent).
+/// Controls agents with a trained neural network. Every ActionRepeat frames (the model's, see GymEnv.ActionRepeat):
+/// reads all agents' observations and runs the network once for all of them. Every frame: applies each agent's
+/// latest action.
+/// Agents: nodes that implement IControllableAgent. List them in Agents, or call Add(agent).
 /// </summary>
 public partial class NNController : Node
 {
@@ -18,14 +19,14 @@ public partial class NNController : Node
     /// Replaced by --model=PATH on the command line (after "--", applies to every NNController), e.g.
     ///   godot --path game res://main.tscn -- --model=/abs/path/runs/<run>/policy.onnx
     [Export(PropertyHint.File, "*.onnx")] public string ModelPath { get; set; } = "";
-    /// Agents placed in the scene. Spawned ones: Add.
-    [Export] public Godot.Collections.Array<ControllableAgent> Agents { get; set; } = new();
+    /// Agents placed in the scene (Godot can't export an interface type: Add checks them). Spawned ones: Add.
+    [Export] public Godot.Collections.Array<Node> Agents { get; set; } = new();
 
     OnnxPolicy? _policy;
-    readonly List<ControllableAgent> _agents = new();
-    int _actionRepeat = 1;
+    readonly List<IControllableAgent> _agents = new(); // all Nodes: Add takes Nodes only
+    int _actionRepeat = 1; // the model's
     int _framesLeft = 0;
-    readonly Dictionary<ControllableAgent, float[]> _actions = new();
+    readonly Dictionary<IControllableAgent, float[]> _actions = new();
 
     public override void _EnterTree()
     {
@@ -35,8 +36,9 @@ public partial class NNController : Node
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--model=")) ModelPath = arg["--model=".Length..];
         _policy = new OnnxPolicy(ModelPath);
+        _actionRepeat = _policy.ActionRepeat;
         GD.Print($"[NNController] {Name}: {ModelPath} ({DescribeRun(_policy.RunInfoJson)}), " +
-                 $"agent parameters {_policy.AgentParametersJson}");
+                 $"action repeat {_policy.ActionRepeat}, agent parameters {_policy.AgentParametersJson}");
         if (_policy.PhysicsTicksPerSecond != Engine.PhysicsTicksPerSecond)
             GD.PushWarning($"[NNController] {Name}: model trained at {_policy.PhysicsTicksPerSecond} physics ticks/s, the game runs at " +
                            $"{Engine.PhysicsTicksPerSecond}: decisions are not at the trained rate");
@@ -51,25 +53,30 @@ public partial class NNController : Node
         return $"run {name.GetString()}, {run.GetProperty("model").GetString()}, {run.GetProperty("timesteps")} timesteps";
     }
 
-    /// Starts controlling agent and sets its [AgentParameter] values from the model.
-    public void Add(ControllableAgent agent)
+    /// Starts controlling node, which must implement IControllableAgent, and sets its [AgentParameter]
+    /// values from the model.
+    public void Add(Node node)
     {
+        if (node is not IControllableAgent agent)
+            throw new InvalidOperationException(node == null
+                ? $"{Name}: an agent is null (empty Agents slot?)"
+                : $"{Name}: {node.Name} ({node.GetType().Name}) does not implement IControllableAgent");
         if (_policy == null)
             throw new InvalidOperationException($"{Name}: a model must be loaded before adding agents");
         if (_agents.Contains(agent))
-            throw new InvalidOperationException($"{Name}: {agent.Name} is already added");
+            throw new InvalidOperationException($"{Name}: {node.Name} is already added");
 
         if (agent.ActionSize != _policy.ActionSize)
             throw new InvalidOperationException(
-                $"{Name}: {agent.Name} ActionSize {agent.ActionSize}, model {ModelPath} outputs {_policy.ActionSize}");
-        agent.SetAgentParameters(_policy.AgentParametersJson, ModelPath, requireAll: true);
-        _actionRepeat = agent.ActionRepeat; // just set from the model: the same for every agent
+                $"{Name}: {node.Name} ActionSize {agent.ActionSize}, model {ModelPath} outputs {_policy.ActionSize}");
+        AgentParameters.Set(agent, _policy.AgentParametersJson, ModelPath, requireAll: true);
         _agents.Add(agent);
     }
 
-    /// Stops driving agent
-    public void Remove(ControllableAgent agent)
+    /// Stops driving node
+    public void Remove(Node node)
     {
+        if (node is not IControllableAgent agent) return; // never added
         _agents.Remove(agent);
         _actions.Remove(agent);
     }
@@ -78,7 +85,7 @@ public partial class NNController : Node
     {
         if (_framesLeft > 0) _framesLeft--;
         bool isDecisionFrame = _framesLeft == 0;
-        _agents.RemoveAll(agent => !IsInstanceValid(agent)); // freed
+        _agents.RemoveAll(agent => !IsInstanceValid((Node)agent)); // freed
         if (isDecisionFrame)
         {
             _framesLeft = _actionRepeat;
@@ -98,7 +105,7 @@ public partial class NNController : Node
 
 
     /// output: Box action or Discrete logits.
-    static void ApplyOutput(ControllableAgent agent, float[] output)
+    static void ApplyOutput(IControllableAgent agent, float[] output)
     {
         if (agent.ActionType == ActionType.Discrete)
         {

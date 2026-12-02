@@ -15,12 +15,16 @@ public sealed class OnnxPolicy : IDisposable
     // Keys of the .onnx metadata written by godot_gymnasium.sb3.export_onnx (python/godot_gymnasium/sb3.py).
     const string AgentParametersKey = "godot_gymnasium.agent_parameters";
     const string PhysicsTicksKey = "godot_gymnasium.physics_ticks_per_second";
+    const string ActionRepeatKey = "godot_gymnasium.action_repeat";
     const string RunKey = "godot_gymnasium.run";
 
     /// The [AgentParameter] values saved at training, written into the .onnx by export_onnx.
     public string AgentParametersJson { get; }
     /// The physics rate during training, written into the .onnx by export_onnx.
     public int PhysicsTicksPerSecond { get; }
+    /// Physics frames an action is held before the next decision: GymEnv.ActionRepeat at training,
+    /// written into the .onnx by export_onnx.
+    public int ActionRepeat { get; }
     /// Information only, JSON: run_name, model, timesteps, exported_at.
     /// "{}" for a model exported without it.
     public string RunInfoJson { get; }
@@ -44,6 +48,12 @@ public sealed class OnnxPolicy : IDisposable
         var metadata = _session.ModelMetadata.CustomMetadataMap;
         AgentParametersJson = metadata[AgentParametersKey];
         PhysicsTicksPerSecond = int.Parse(metadata[PhysicsTicksKey]);
+        if (!metadata.TryGetValue(ActionRepeatKey, out var actionRepeat))
+            throw new InvalidOperationException(
+                $"{path} has no {ActionRepeatKey}: it was exported by an older godot-gymnasium, which saved ActionRepeat " +
+                $"with the agent parameters. Retrain it, or move \"ActionRepeat\" from {AgentParametersKey} to " +
+                $"{ActionRepeatKey} in its metadata.");
+        ActionRepeat = int.Parse(actionRepeat);
         RunInfoJson = metadata.TryGetValue(RunKey, out var runInfo) ? runInfo : "{}";
     }
 

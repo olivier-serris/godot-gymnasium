@@ -5,7 +5,8 @@
 A basic script: for anything its options don't cover, copy it and change the copy.
 Each training run writes a new folder <runs-dir>/<run-name>_<date>_<time>/:
   config.json      how the run was made: command options, all PPO hyperparameters, the trained
-                   [AgentParameter] values and physics rate, git commit of the project, library versions
+                   [AgentParameter] values, physics rate and ActionRepeat, git commit of the project,
+                   library versions
   progress.csv, events.out.tfevents.*   logs (tensorboard --logdir runs)
   checkpoints/     step_<n>_steps.zip every --checkpoint-every timesteps (export.py exports them)
   final.zip        the model when training stops (also after Ctrl+C or an error)
@@ -70,7 +71,7 @@ class Train:
     headless: bool = True
     """Ignored with --editor."""
     env: list[str] = field(default_factory=list)
-    """Env [Export] values, e.g. --env MaxEpisodeSteps=500. Ignored with --editor."""
+    """Env [Export] values, e.g. --env ActionRepeat=4 MaxEpisodeSteps=500. Ignored with --editor."""
     agent: list[str] = field(default_factory=list)
     """Agent [AgentParameter] values, e.g. --agent Speed=400. Ignored with --editor."""
     device: str = "cpu"

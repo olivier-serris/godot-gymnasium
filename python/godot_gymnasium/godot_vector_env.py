@@ -42,8 +42,8 @@ class GodotVectorEnv(VectorEnv):
         env_scene: res:// path of the env scene (root extends GymEnv). Required unless editor.
         n_instances: number of Godot processes (editor: number of editor runs to wait for).
         envs_per_instance: env copies per process.
-        env_parameters: values for the env's [Export] properties, e.g. {"MaxEpisodeSteps": 500}.
-        agent_parameters: values for the agent's [AgentParameter] properties, e.g. {"ActionRepeat": 4}.
+        env_parameters: values for the env's [Export] properties, e.g. {"ActionRepeat": 4, "MaxEpisodeSteps": 500}.
+        agent_parameters: values for the agent's [AgentParameter] properties, e.g. {"Speed": 400}.
         headless: run without a window. With a window, every env of each instance is shown in a grid.
         editor: launch nothing; wait for `n_instances` Godot instances to connect on DEFAULT_PORT
             (create this first, then run bridge.tscn from the editor). The env scene and number of envs
@@ -51,7 +51,8 @@ class GodotVectorEnv(VectorEnv):
             envs_per_instance, env_parameters, agent_parameters and headless must be left unset.
             Physics runs in real time (no --fixed-fps).
 
-    `model_metadata`: the agent's [AgentParameter] values and physics rate, to save with the model.
+    `model_metadata`: the agent's [AgentParameter] values, the physics rate and the env's ActionRepeat,
+    to save with the model.
     """
 
     def __init__(
@@ -146,6 +147,7 @@ class GodotVectorEnv(VectorEnv):
             self.model_metadata = {
                 "agent_parameters": hello["agent_parameters"],
                 "physics_ticks_per_second": hello["physics_ticks_per_second"],
+                "action_repeat": hello["action_repeat"],
             }
         except BaseException:
             for proc in self._procs:

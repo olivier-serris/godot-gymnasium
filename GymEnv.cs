@@ -9,10 +9,15 @@ namespace GodotGymnasium;
 /// </summary>
 public abstract partial class GymEnv : Node
 {
-    /// The agent being trained.
-    [Export] public ControllableAgent Agent { get; set; } = null!;
+    /// The agent being trained: a node that implements IControllableAgent (Godot can't export an
+    /// interface type: the bridge checks it).
+    [Export] public Node Agent { get; set; } = null!;
 
     // ---- Task parameters ----------------------------------------------------
+
+    /// Physics frames an action is held before the next decision: an agent step (1 = decide every frame).
+    /// Saved in the model: NNController decides at the same rate.
+    [Export] public int ActionRepeat { get; set; } = 1;
 
     /// Truncate after this many agent steps (0 = never). Counted by the bridge.
     [Export] public int MaxEpisodeSteps { get; set; } = 0;
