@@ -9,8 +9,9 @@ namespace GodotGymnasium;
 /// </summary>
 public abstract partial class GymEnv : Node
 {
-    /// The agent being trained.
-    [Export] public ControllableAgent Agent { get; set; } = null!;
+    /// The agent being trained: a node that implements IControllableAgent (Godot can't export an
+    /// interface type: the bridge checks it).
+    [Export] public Node Agent { get; set; } = null!;
 
     // ---- Task parameters ----------------------------------------------------
 

@@ -23,7 +23,7 @@ namespace GodotGymnasium;
 ///   --envs-per-instance=N  number of env copies to run (default 1)
 ///   --env-scene=res://..   the GymEnv scene to instantiate (required, also in editor runs)
 ///   --env-parameters=JSON    {"Property": value} set on each GymEnv's [Export] properties
-///   --agent-parameters=JSON  same, on each env's ControllableAgent [AgentParameter] properties
+///   --agent-parameters=JSON  same, on each env's Agent [AgentParameter] properties
 /// Example: godot --path game --fixed-fps 60 res://addons/godot_gymnasium/bridge.tscn -- --port=11008 --envs-per-instance=64 --env-scene=res://env.tscn
 ///
 /// Wire format (little-endian): [u8 type][u32 payload length][payload]
@@ -50,7 +50,7 @@ public partial class GymBridge : Node
     int _port = 11008; // editor-run port, must match DEFAULT_PORT in python/godot_gymnasium/godot_vector_env.py
     string _envParameters = "{}", _agentParameters = "{}"; // JSON objects
     readonly List<GymEnv> _envs = new();
-    readonly List<ControllableAgent> _agents = new(); // _agents[i] == _envs[i].Agent
+    readonly List<IControllableAgent> _agents = new(); // _agents[i] == _envs[i].Agent
     int _obsSize, _actSize, _actionRepeat;
     bool _isDiscrete;
 
@@ -158,7 +158,9 @@ public partial class GymBridge : Node
             };
             if (_envScene.Instantiate() is not GymEnv env)
                 throw new InvalidOperationException($"Root of {_envScene.ResourcePath} must extend GymEnv");
-            var agent = env.Agent ?? throw new InvalidOperationException($"{_envScene.ResourcePath}: Agent is not set");
+            var agentNode = env.Agent ?? throw new InvalidOperationException($"{_envScene.ResourcePath}: Agent is not set");
+            var agent = agentNode as IControllableAgent ?? throw new InvalidOperationException(
+                $"{_envScene.ResourcePath}: Agent {agentNode.Name} ({agentNode.GetType().Name}) does not implement IControllableAgent");
             // Before AddChild, so _Ready sees the overrides.
             env.SetEnvParameters(_envParameters, "--env-parameters");
             agent.SetAgentParameters(_agentParameters, "--agent-parameters", requireAll: false);
@@ -279,11 +281,11 @@ public partial class GymBridge : Node
         }
     }
 
-    void CopyObservation(ControllableAgent agent, Span<float> row)
+    void CopyObservation(IControllableAgent agent, Span<float> row)
     {
         var obs = agent.GetObservation();
         if (obs.Length != row.Length)
-            throw new InvalidOperationException($"{agent.Name} observation has {obs.Length} values, expected {row.Length}");
+            throw new InvalidOperationException($"{agent.GetType().Name} observation has {obs.Length} values, expected {row.Length}");
         obs.CopyTo(row);
     }
 

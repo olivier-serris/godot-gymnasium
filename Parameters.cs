@@ -9,7 +9,7 @@ namespace GodotGymnasium;
 
 /// <summary>
 /// Finds the public properties of an object marked with an attribute, and sets them from JSON.
-/// Used by ControllableAgent ([AgentParameter]) and GymEnv ([Export]).
+/// Used by IControllableAgent ([AgentParameter]) and GymEnv ([Export]).
 /// </summary>
 internal static class Parameters
 {

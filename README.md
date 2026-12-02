@@ -35,16 +35,36 @@ To update: `git submodule update --remote`, then build.
 
 ## Create your own
 
-1. An agent: a C# class extending `ControllableAgent` (`using GodotGymnasium;`), with `ActionType`, `ActionSize`,
-   `GetObservation()` and `ApplyAction()`.
+1. An agent: a node of any type (`Node`, `Node2D`, `RigidBody2D`...) whose C# class implements `IControllableAgent`,
+   with `ActionType`, `ActionSize`, `GetObservation()` and `ApplyAction()`. It also declares `ActionRepeat`, as an
+   `[AgentParameter]` (an interface can't hold a value):
+
+   ```csharp
+   using System;
+   using Godot;
+   using GodotGymnasium;
+
+   public partial class MyAgent : Node2D, IControllableAgent
+   {
+       public ActionType ActionType => ActionType.Box;
+       public int ActionSize => 2;
+       /// Physics frames an action is held before the next decision.
+       [Export, AgentParameter] public int ActionRepeat { get; set; } = 1;
+
+       public float[] GetObservation() { /* return what the agent sees */ }
+       public void ApplyAction(ReadOnlySpan<float> action) { /* move, using action[0] and action[1] */ }
+   }
+   ```
+
 2. An env: a C# class extending `GymEnv`, with `Reset()`, `GetReward()` and `IsTerminated()`.
-3. A scene whose root is the env, with the agent inside it, set as the env's `Agent`.
+3. A scene whose root is the env, with the agent inside it, set as the env's `Agent` (any node that implements
+   `IControllableAgent`).
 4. Build the C# project (see [Install](#install)), then train:
    `uv run game/addons/godot_gymnasium/python/train.py --project game --env-scene res://my_task/my_task.tscn` (`--help` for all
    options).
    When training ends, the run folder `runs/my_task_<date>_<time>/` holds the trained policy `policy.onnx`.
 5. Play: in your game scene, add an `NNController` with `ModelPath` set to the trained `policy.onnx`, and your agent in
-   its `Agents`.
+   its `Agents` (or, for agents spawned from code, call its `Add(agent)`).
 
 ## Debug
 
