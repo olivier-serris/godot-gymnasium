@@ -15,6 +15,10 @@ public abstract partial class GymEnv : Node
 
     // ---- Task parameters ----------------------------------------------------
 
+    /// Physics frames an action is held before the next decision: an agent step (1 = decide every frame).
+    /// Saved in the model: NNController decides at the same rate.
+    [Export] public int ActionRepeat { get; set; } = 1;
+
     /// Truncate after this many agent steps (0 = never). Counted by the bridge.
     [Export] public int MaxEpisodeSteps { get; set; } = 0;
 

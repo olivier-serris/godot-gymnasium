@@ -7,8 +7,9 @@ using Godot;
 namespace GodotGymnasium;
 
 /// <summary>
-/// Controls agents with a trained neural network. Every ActionRepeat frames: reads all agents'
-/// observations and runs the network once for all of them. Every frame: applies each agent's latest action.
+/// Controls agents with a trained neural network. Every ActionRepeat frames (the model's, see GymEnv.ActionRepeat):
+/// reads all agents' observations and runs the network once for all of them. Every frame: applies each agent's
+/// latest action.
 /// Agents: nodes that implement IControllableAgent. List them in Agents, or call Add(agent).
 /// </summary>
 public partial class NNController : Node
@@ -23,7 +24,7 @@ public partial class NNController : Node
 
     OnnxPolicy? _policy;
     readonly List<IControllableAgent> _agents = new(); // all Nodes: Add takes Nodes only
-    int _actionRepeat = 1;
+    int _actionRepeat = 1; // the model's
     int _framesLeft = 0;
     readonly Dictionary<IControllableAgent, float[]> _actions = new();
 
@@ -35,8 +36,9 @@ public partial class NNController : Node
         foreach (var arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--model=")) ModelPath = arg["--model=".Length..];
         _policy = new OnnxPolicy(ModelPath);
+        _actionRepeat = _policy.ActionRepeat;
         GD.Print($"[NNController] {Name}: {ModelPath} ({DescribeRun(_policy.RunInfoJson)}), " +
-                 $"agent parameters {_policy.AgentParametersJson}");
+                 $"action repeat {_policy.ActionRepeat}, agent parameters {_policy.AgentParametersJson}");
         if (_policy.PhysicsTicksPerSecond != Engine.PhysicsTicksPerSecond)
             GD.PushWarning($"[NNController] {Name}: model trained at {_policy.PhysicsTicksPerSecond} physics ticks/s, the game runs at " +
                            $"{Engine.PhysicsTicksPerSecond}: decisions are not at the trained rate");
@@ -67,8 +69,7 @@ public partial class NNController : Node
         if (agent.ActionSize != _policy.ActionSize)
             throw new InvalidOperationException(
                 $"{Name}: {node.Name} ActionSize {agent.ActionSize}, model {ModelPath} outputs {_policy.ActionSize}");
-        agent.SetAgentParameters(_policy.AgentParametersJson, ModelPath, requireAll: true);
-        _actionRepeat = agent.ActionRepeat; // just set from the model: the same for every agent
+        AgentParameters.Set(agent, _policy.AgentParametersJson, ModelPath, requireAll: true);
         _agents.Add(agent);
     }
 

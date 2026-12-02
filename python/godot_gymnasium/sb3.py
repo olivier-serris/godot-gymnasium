@@ -24,6 +24,7 @@ from .godot_vector_env import GodotVectorEnv
 # ONNX metadata keys, keep in sync with OnnxPolicy.cs.
 AGENT_PARAMETERS_KEY = "godot_gymnasium.agent_parameters"
 PHYSICS_TICKS_KEY = "godot_gymnasium.physics_ticks_per_second"
+ACTION_REPEAT_KEY = "godot_gymnasium.action_repeat"
 RUN_KEY = "godot_gymnasium.run"
 
 
@@ -105,6 +106,8 @@ def export_onnx(
     only file the game needs. Its metadata holds:
       godot_gymnasium.agent_parameters          [AgentParameter] values, set on the agents by NNController
       godot_gymnasium.physics_ticks_per_second  physics rate at training, checked by NNController
+      godot_gymnasium.action_repeat             GymEnv.ActionRepeat at training: NNController decides every
+                                                action_repeat physics frames
       godot_gymnasium.run                       information only: model, timesteps, export date, + run_info
     godot_metadata: GodotVectorEnv.model_metadata of the training env.
     run_info: extra information, e.g. {"run_name": ...}; "run_name" and "model" are
@@ -142,6 +145,7 @@ def export_onnx(
     onnx.helper.set_model_props(onnx_model, {
         AGENT_PARAMETERS_KEY: json.dumps(godot_metadata["agent_parameters"]),
         PHYSICS_TICKS_KEY: str(godot_metadata["physics_ticks_per_second"]),
+        ACTION_REPEAT_KEY: str(godot_metadata["action_repeat"]),
         RUN_KEY: json.dumps(info),
     })
     onnx.save(onnx_model, onnx_path)

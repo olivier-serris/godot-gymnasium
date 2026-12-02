@@ -28,7 +28,7 @@ namespace GodotGymnasium;
 ///
 /// Wire format (little-endian): [u8 type][u32 payload length][payload]
 ///   HELLO        G->P  JSON {protocol_version, n_envs, obs_size, action_type ("box" or "discrete"), action_size,
-///                      agent_parameters, physics_ticks_per_second}
+///                      agent_parameters, physics_ticks_per_second, action_repeat}
 ///   RESET        P->G  i64[n] seeds (-1 = no seed)
 ///   RESET_RESULT G->P  f32[n*obs]
 ///   STEP         P->G  f32[n*act] (Box) or i32[n] (Discrete)
@@ -40,7 +40,7 @@ namespace GodotGymnasium;
 /// </summary>
 public partial class GymBridge : Node
 {
-    const int ProtocolVersion = 2; // bump when the messages change, = PROTOCOL_VERSION in protocol.py
+    const int ProtocolVersion = 3; // bump when the messages change, = PROTOCOL_VERSION in protocol.py
     const byte Hello = 1, ResetCmd = 2, ResetResult = 3, StepCmd = 4, StepResult = 5, Close = 6;
     const int Header = 5, F32 = sizeof(float), U8 = 1; // sizes in bytes
 
@@ -51,7 +51,7 @@ public partial class GymBridge : Node
     string _envParameters = "{}", _agentParameters = "{}"; // JSON objects
     readonly List<GymEnv> _envs = new();
     readonly List<IControllableAgent> _agents = new(); // _agents[i] == _envs[i].Agent
-    int _obsSize, _actSize, _actionRepeat;
+    int _obsSize, _actSize, _actionRepeat; // _actionRepeat: GymEnv.ActionRepeat
     bool _isDiscrete;
 
     TcpClient _client = null!;
@@ -163,7 +163,7 @@ public partial class GymBridge : Node
                 $"{_envScene.ResourcePath}: Agent {agentNode.Name} ({agentNode.GetType().Name}) does not implement IControllableAgent");
             // Before AddChild, so _Ready sees the overrides.
             env.SetEnvParameters(_envParameters, "--env-parameters");
-            agent.SetAgentParameters(_agentParameters, "--agent-parameters", requireAll: false);
+            AgentParameters.Set(agent, _agentParameters, "--agent-parameters", requireAll: false);
             viewport.AddChild(env);
 
             if (grid == null)
@@ -190,7 +190,8 @@ public partial class GymBridge : Node
         _obsSize = a0.GetObservation().Length; // envs are ready: their agents can observe
         _isDiscrete = a0.ActionType == ActionType.Discrete;
         _actSize = _isDiscrete ? 1 : a0.ActionSize;
-        _actionRepeat = a0.ActionRepeat;
+        _actionRepeat = _envs[0].ActionRepeat; // every env is a copy of the same scene, with the same overrides
+        if (_actionRepeat < 1) throw new InvalidOperationException($"{_envScene.ResourcePath}: ActionRepeat must be >= 1");
 
         // Largest outgoing message: STEP_RESULT with every env ending.
         int perEnv = _obsSize * F32   // obs
@@ -217,8 +218,9 @@ public partial class GymBridge : Node
             action_type = _isDiscrete ? "discrete" : "box",
             action_size = a0.ActionSize,
             // Read after _Ready: the values training really uses.
-            agent_parameters = a0.GetAgentParameters(),
+            agent_parameters = AgentParameters.Get(a0),
             physics_ticks_per_second = Engine.PhysicsTicksPerSecond,
+            action_repeat = _actionRepeat,
         };
         var json = JsonSerializer.SerializeToUtf8Bytes(hello);
         // Sent once: written directly, _sendBuf is for the per-step messages.
